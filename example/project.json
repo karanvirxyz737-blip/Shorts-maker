@@ -1,0 +1,65 @@
+{
+    "end_card": {
+        "duration": 3.0,
+        "subtext": "PART 2 COMING SOON",
+        "text": "BUNKER BACHEGA YA NAHI?"
+    },
+    "music": "audio/music.mp3",
+    "music_volume": 0.35,
+    "output": "example-short.mp4",
+    "scenes": [
+        {
+            "image": "images/scene1.jpg",
+            "lines": [
+                {
+                    "audio": "audio/aarav1.mp3",
+                    "speaker": "Aarav",
+                    "text": "Bhaiyo, tsunami aa gaya! Bhaago!"
+                },
+                {
+                    "audio": "audio/rahul1.mp3",
+                    "speaker": "Rahul",
+                    "text": "Mummy! Poora samundar aa raha hai!"
+                }
+            ],
+            "title": "TSUNAMI AA GAYA!",
+            "title_color": "yellow"
+        },
+        {
+            "image": "images/scene3.jpg",
+            "lines": [
+                {
+                    "audio": "audio/rahul2.mp3",
+                    "speaker": "Rahul",
+                    "text": "Bhai, bunker tandoor ban gaya hai!"
+                },
+                {
+                    "duration": 2.5,
+                    "speaker": "Priya",
+                    "text": "Paani chalu karo, deewar thandi karo!"
+                }
+            ],
+            "title": "LEVEL 2  FIRE",
+            "title_color": "orange"
+        },
+        {
+            "image": "images/scene6.jpg",
+            "lines": [
+                {
+                    "duration": 2.5,
+                    "speaker": "Aarav",
+                    "text": "Sab ek saath zor lagao!"
+                },
+                {
+                    "duration": 3.0,
+                    "speaker": "Sameer",
+                    "text": "Dost saath hain toh bunker bachega!"
+                }
+            ],
+            "shake": 10,
+            "title": "FINAL LEVEL  LAVA + WATER",
+            "title_color": "red"
+        }
+    ],
+    "title": "Elemental Tsunami vs Aarav Ka Bunker (Example)"
+}
