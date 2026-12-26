@@ -172,7 +172,8 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:#000;
 """
 
 
-def build_html(scene: dict, assets: Path | None) -> tuple[str, float]:
+def build_html(scene: dict, assets: Path | None,
+               hide_dialogue: bool = False) -> tuple[str, float]:
     scenes = scene["scenes"]
     total = sum(float(s.get("duration", 4)) for s in scenes) + 2.0  # end card
     blocks, tweens, t = [], [], 0.0
@@ -207,12 +208,13 @@ def build_html(scene: dict, assets: Path | None) -> tuple[str, float]:
         f'{{opacity:1,scale:1,duration:.4,ease:"back.out(2)"}},{t:.2f});'
         f'tl.fromTo("#progress-fill",{{width:"0%"}},'
         f'{{width:"100%",duration:{total:.2f},ease:"none"}},0);')
+    extra_css = ".dialogue{display:none}" if hide_dialogue else ""
     doc = f"""<!doctype html>
 <html lang="en" data-resolution="portrait">
 <head><meta charset="UTF-8"/>
 <meta name="viewport" content="width=1080, height=1920"/>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-<style>{SCENE_CSS}</style></head>
+<style>{SCENE_CSS}{extra_css}</style></head>
 <body>
 <div id="root" data-composition-id="main" data-start="0"
   data-duration="{total:.2f}" data-width="1080" data-height="1920">
@@ -240,7 +242,8 @@ def cmd_build(args: argparse.Namespace) -> None:
         dest.mkdir(exist_ok=True)
         for png in assets.glob("scene*.png"):
             shutil.copy(png, dest / png.name)
-    doc, total = build_html(scene, project / "assets")
+    doc, total = build_html(scene, project / "assets",
+                            hide_dialogue=getattr(args, "hide_dialogue", False))
     (project / "index.html").write_text(doc, encoding="utf-8")
     (project / "hyperframes.json").write_text(json.dumps(
         {"name": project.name, "resolution": "portrait"}, indent=2))
@@ -285,8 +288,16 @@ def words_to_ass(words: list[dict], out: Path, per_line: int = 4) -> None:
         "", "[Events]",
         "Format: Layer, Start, End, Style, Text",
     ]
-    for i in range(0, len(words), per_line):
-        chunk = words[i:i + per_line]
+    chunks, chunk = [], []
+    for w in words:
+        if chunk and (len(chunk) >= per_line or
+                      w["start"] - chunk[-1]["end"] > 0.6):
+            chunks.append(chunk)
+            chunk = []
+        chunk.append(w)
+    if chunk:
+        chunks.append(chunk)
+    for chunk in chunks:
         text = "".join(
             f"{{\\kf{max(1, round((w['end'] - w['start']) * 100))}}}"
             f"{w['word'].strip()} " for w in chunk).strip()
@@ -314,13 +325,15 @@ def cmd_subs(args: argparse.Namespace) -> None:
     else:  # HyperFrames' built-in whisper.cpp, auto-builds on first use
         project = Path(args.project)
         project.mkdir(parents=True, exist_ok=True)
-        run(["npx", "--yes", f"hyperframes@{HF_VERSION}", "transcribe",
-             str(audio.resolve()), "--engine", "whisper",
-             "--model", args.model,
-             *(["--language", args.language] if args.language else []),
-             "--dir", str(project.resolve())])
-        transcript = json.loads(
-            (project / "transcript.json").read_text(encoding="utf-8"))
+        if not getattr(args, "transcript", None):
+            run(["npx", "--yes", f"hyperframes@{HF_VERSION}", "transcribe",
+                 str(audio.resolve()), "--engine", "whisper",
+                 "--model", args.model,
+                 *(["--language", args.language] if args.language else []),
+                 "--dir", str(project.resolve())])
+        transcript = json.loads(Path(
+            getattr(args, "transcript", None) or
+            project / "transcript.json").read_text(encoding="utf-8"))
         raw = transcript if isinstance(transcript, list) else \
             transcript.get("words") or transcript.get("segments") or []
         words = [{"word": w.get("word") or w.get("text", ""),
@@ -328,6 +341,28 @@ def cmd_subs(args: argparse.Namespace) -> None:
                  for w in raw if (w.get("word") or w.get("text"))]
     if not words:
         raise SystemExit("Whisper returned no words — check the audio file.")
+    if getattr(args, "scene", None):
+        # Whisper timings are good but small models garble Roman Hindi.
+        # Keep its word timings, replace text with the known script,
+        # aligned scene by scene.
+        scene = json.loads(Path(args.scene).read_text(encoding="utf-8"))
+        corrected, t = [], 0.0
+        for s in scene["scenes"]:
+            dur = float(s.get("duration", 4))
+            script_words = s.get("dialogue", "").split()
+            heard = [w for w in words if t <= w["start"] < t + dur]
+            start = heard[0]["start"] if heard else t + 0.1
+            end = heard[-1]["end"] if heard else t + dur * 0.8
+            span = max(0.5, end - start)
+            for j, word in enumerate(script_words):
+                corrected.append({
+                    "word": word,
+                    "start": start + span * j / len(script_words),
+                    "end": start + span * (j + 1) / len(script_words)})
+            t += dur
+        print(f"Script-corrected {len(words)} Whisper words -> "
+              f"{len(corrected)} subtitle words")
+        words = corrected
     words_to_ass(words, out)
 
 
@@ -349,8 +384,16 @@ def cmd_finish(args: argparse.Namespace) -> None:
                        f"aresample=48000[music]")
         audio_labels.append("[music]")
         idx += 1
-    if not audio_labels:  # keep the rendered audio, just normalise it
-        filters.append("[0:a]loudnorm=I=-14:TP=-1.5,aresample=48000[aout]")
+    if not audio_labels:
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a",
+             "-show_entries", "stream=index", "-of", "csv=p=0", str(video)],
+            capture_output=True, text=True)
+        if probe.stdout.strip():  # keep the rendered audio, just normalise it
+            filters.append("[0:a]loudnorm=I=-14:TP=-1.5,aresample=48000[aout]")
+        else:  # silent render: add a silent track so players/YouTube accept it
+            inputs += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+            filters.append(f"[{idx}:a]aresample=48000[aout]")
     elif len(audio_labels) == 1:
         filters.append(f"{audio_labels[0]}anull[aout]")
     else:
@@ -412,6 +455,8 @@ def main() -> None:
     build.add_argument("--scene", default="scene.json")
     build.add_argument("--project", default="project")
     build.add_argument("--assets", help="folder with scene1.png, scene2.png…")
+    build.add_argument("--hide-dialogue", action="store_true",
+                       help="hide dialogue boxes (Whisper karaoke subs instead)")
     build.set_defaults(fn=cmd_build)
 
     render = sub.add_parser("render", help="HyperFrames check + render MP4")
@@ -429,6 +474,8 @@ def main() -> None:
                       help="multilingual small for Hindi; small.en for English")
     subs.add_argument("--language", default="hi")
     subs.add_argument("--project", default="project")
+    subs.add_argument("--transcript", help="reuse an existing transcript.json")
+    subs.add_argument("--scene", help="scene JSON to correct subtitle text")
     subs.set_defaults(fn=cmd_subs)
 
     finish = sub.add_parser("finish", help="FFmpeg mix + burn subs + export")

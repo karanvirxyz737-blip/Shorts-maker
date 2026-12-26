@@ -78,8 +78,9 @@ folder and they become full-frame backgrounds with a slow zoom. Without
 images, scenes render as animated gradient cards with big visual text —
 good for ToolIn60, and a safe fallback when AI image/video limits are hit.
 
-Hindi voice without recording: `npx hyperframes tts "dialogue" --lang hi
--o voice.wav` (local Kokoro model, free).
+Hindi voice without recording: `pip install kokoro-onnx soundfile` once,
+then `npx hyperframes tts "dialogue" --lang hi -o voice.wav`
+(local Kokoro model, free).
 
 ## Notes
 
