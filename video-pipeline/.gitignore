@@ -1,0 +1,8 @@
+.hyperframes-cache/
+.hyperframes-frames/
+project/
+demo/
+*.mp4
+*.ass
+__pycache__/
+.env

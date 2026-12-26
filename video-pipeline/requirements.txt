@@ -1,0 +1,3 @@
+# Only needed for: pipeline.py subs --engine faster-whisper
+# The default HyperFrames whisper.cpp engine needs no pip packages.
+faster-whisper>=1.2
